@@ -1,0 +1,34 @@
+diff --git a/search.py b/search.py
+index 3f31b23..1f13151 100755
+--- a/search.py
++++ b/search.py
+@@ -146,7 +146,7 @@ adj_mx = [torch.tensor(TFdata.adj_mx_dcrnn).to(device), adj_mx_gwn, torch.tensor
+ if args.dataset in ['PEMS-BAY', 'METR-LA']:
+     mask_support_adj = [torch.tensor(i).to(device) for i in TFdata.adj_mx_gwn]
+ 
+-elif args.dataset in ['PEMS03', 'PEMS04', 'PEMS07', 'PEMS08']:
++elif TFdata.adj_mx_01 is not None:
+     mask_support_adj = [torch.tensor(i).to(device) for i in TFdata.adj_mx_01]
+ 
+ else:
+diff --git a/train.py b/train.py
+index 96589ca..bb1a6c2 100755
+--- a/train.py
++++ b/train.py
+@@ -26,6 +26,7 @@ parser.add_argument('--num_mlp_layers', type=int, default=2, help='number of sta
+ 
+ parser.add_argument('--epochs', type=int, default=200, help='number of epochs to search')
+ parser.add_argument('--run_times', type=int, default=1, help='number of run')
++parser.add_argument("--first_run", type=int, default=0)
+ parser.add_argument('--model_des', type=str, default='anything', help='save model param')
+ args = parser.parse_args()
+ 
+@@ -351,7 +352,7 @@ if __name__ == "__main__":
+     MAPE_avg = []
+     RMSE_avg = []
+ 
+-    for run_num in range(args.run_times):
++    for run_num in range(args.first_run, args.first_run + args.run_times):
+ 
+         wandb.init(
+             # set the wandb project where this run will be logged
