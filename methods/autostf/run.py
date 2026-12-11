@@ -24,6 +24,7 @@ parser.add_argument("--phase", choices=["search", "train"], required=True)
 parser.add_argument("--seed", type=int, default=0)
 parser.add_argument("--epochs", type=int)
 parser.add_argument("--device", default="cuda:0")
+parser.add_argument("--batch-size", type=int, help="default: the batch size of the released settings file")
 cli = parser.parse_args()
 
 sys.path.insert(0, str(ROOT))
@@ -46,6 +47,8 @@ cwd = work / "run"
 (cwd / "model_settings").mkdir(parents=True, exist_ok=True)
 settings = yaml.safe_load((RELEASE / "model_settings" / "PEMS08.yaml").read_text())
 settings["data"].update(dataset=cli.dataset, num_sensors=sensors, in_length=data.IN_STEPS, out_length=data.OUT_STEPS)
+if cli.batch_size is not None:
+    settings["data"]["batch_size"] = cli.batch_size
 settings["model"]["name"] = f"{cli.dataset}_AutoSTF"
 (cwd / "model_settings" / f"{cli.dataset}.yaml").write_text(yaml.safe_dump(settings))
 (work / "server_config.yaml").write_text(yaml.safe_dump({"config": {"server_name": "none", "GPU_type": "none"}}))
@@ -163,6 +166,6 @@ schema.write_run(
     steps=[{"name": "search", "seconds": search["seconds"]}, {"name": "training", "seconds": seconds - state["test_seconds"]},
            {"name": "inference", "seconds": state["test_seconds"]}],
     peak_gpu_mb=max(peak, search["peak_gpu_mb"]), weights=state["weights"], source=f"autostf {commit}",
-    data_sha1=ds.fingerprint(), train_days=data.train_rows(len(values)).stop * ds.step_minutes / 1440,
+    batch_size=settings["data"]["batch_size"], data_sha1=ds.fingerprint(), train_days=data.train_rows(len(values)).stop * ds.step_minutes / 1440,
 )
 print("exported:", run_path)
