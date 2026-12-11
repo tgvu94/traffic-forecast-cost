@@ -1,0 +1,109 @@
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import numpy as np
+
+from core import data, schema
+from methods.basicts.prepare import BASICTS, basicts_name
+
+ROOT = Path(__file__).resolve().parents[2]
+MODELS = {"stid": "STID", "gwnet": "GWNet", "staeformer": "STAEformer"}
+STEPS_PER_DAY_KEYS = ('"time_of_day_size"', '"steps_per_day"')
+
+
+def base_config(model, dataset):
+    released = BASICTS / "baselines" / MODELS[model] / f"{dataset.upper()}.py"
+    return released if released.exists() else BASICTS / "baselines" / MODELS[model] / "PEMS08.py"
+
+
+def replace_once(text, pattern, new):
+    text, count = re.subn(pattern, new, text)
+    if count != 1:
+        raise ValueError(f"{pattern!r} matched {count} times")
+    return text
+
+
+def write_config(model, dataset, seed, epochs, work):
+    ds = data.Dataset(dataset)
+    text = base_config(model, dataset).read_text()
+    text = replace_once(text, r"DATA_NAME = '[^']+'", f"DATA_NAME = '{basicts_name(dataset)}'")
+    text = replace_once(text, r'"num_nodes"\s*:\s*\d+', f'"num_nodes": {ds.meta["sensors"]}')
+    for key in STEPS_PER_DAY_KEYS:
+        if key in text:
+            text = replace_once(text, key + r"\s*:\s*\d+", f"{key}: {1440 // ds.step_minutes}")
+    if epochs is not None:
+        text = replace_once(text, r"NUM_EPOCHS = \d+", f"NUM_EPOCHS = {epochs}")
+    text += f"""
+from methods.basicts.dataset import WindowSplitDataset
+from methods.basicts.runner import CostRunner
+CFG.DATASET.TYPE = WindowSplitDataset
+CFG.RUNNER = CostRunner
+CFG.ENV = EasyDict()
+CFG.ENV.SEED = {seed}
+CFG.TRAIN.CKPT_SAVE_DIR = {str(work / "ckpt")!r}
+CFG.TEST.INTERVAL = NUM_EPOCHS + 1
+CFG.EVAL.SAVE_RESULTS = True
+CFG.TFC_COST_COPY = {str(work / "cost.json")!r}
+"""
+    if os.environ.get("TFC_CPU"):
+        text += "CFG.GPU_NUM = 0\n"
+    name = f"tfc_{dataset}_s{seed}"
+    (BASICTS / "baselines" / MODELS[model] / f"{name}.py").write_text(text)
+    return f"baselines/{MODELS[model]}/{name}.py"
+
+
+def export(model, dataset, seed, work, run_path):
+    cost = json.loads((work / "cost.json").read_text())
+    ds = data.Dataset(dataset)
+    values = ds.values()
+    parts = data.split_windows(len(values))
+    starts = parts["test"]
+    schema.write_forecast(run_path, np.load(cost["forecast"]), starts)
+    steps = [
+        {"name": "training", "seconds": sum(e["train"] for e in cost["epochs"])},
+        {"name": "validation", "seconds": sum(e["validation"] for e in cost["epochs"])},
+        {"name": "test", "seconds": cost["test"]},
+    ]
+    commit = subprocess.run(["git", "-C", str(BASICTS), "rev-parse", "--short", "HEAD"],
+                            capture_output=True, text=True, check=True).stdout.strip()
+    rows = data.train_rows(len(values))
+    schema.write_run(
+        run_path, method=model, dataset=dataset, seed=seed, steps=steps, epochs=len(cost["epochs"]),
+        peak_gpu_mb=cost["peak_gpu_mb"], weights=cost["weights"], source=f"basicts {commit}",
+        base_config=base_config(model, dataset).name, data_sha1=ds.fingerprint(),
+        train_days=rows.stop * ds.step_minutes / 1440,
+    )
+    os.remove(cost["forecast"])
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--model", choices=MODELS, required=True)
+    parser.add_argument("--dataset", required=True)
+    parser.add_argument("--seed", type=int, required=True)
+    parser.add_argument("--epochs", type=int, default=None)
+    args = parser.parse_args()
+
+    tag = f"s{args.seed}" if args.epochs is None else f"s{args.seed}_e{args.epochs}"
+    run_path = schema.run_dir(args.dataset, args.model, tag)
+    if (run_path / "run.json").exists():
+        print("done before:", run_path)
+        return
+    work = Path(os.environ["TFC_WORK"]) / "basicts" / "runs" / args.dataset / args.model / tag
+    work.mkdir(parents=True, exist_ok=True)
+    config = write_config(args.model, args.dataset, args.seed, args.epochs, work)
+    env = dict(os.environ, PYTHONPATH=f"{ROOT}:{BASICTS}")
+    launch = "import basicts, sys; basicts.launch_training(sys.argv[1], sys.argv[2])"
+    gpus = "" if os.environ.get("TFC_CPU") else "0"
+    subprocess.run([sys.executable, "-c", launch, config, gpus], cwd=BASICTS, env=env, check=True)
+    export(args.model, args.dataset, args.seed, work, run_path)
+    print("exported:", run_path)
+
+
+if __name__ == "__main__":
+    main()
