@@ -4,7 +4,7 @@ set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 . "$root/env.local.sh"
 MAX_JOBS=5
-MAX_HOURS=8
+MAX_HOURS=${MAX_HOURS:-8}
 hours=$1; name=$2; shift 2
 if [ "$hours" -gt "$MAX_HOURS" ]; then echo "refused: more than $MAX_HOURS h" >&2; exit 1; fi
 mine=$(squeue -u "$USER" -h -r | wc -l)
