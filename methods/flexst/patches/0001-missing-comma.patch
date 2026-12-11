@@ -1,0 +1,11 @@
+--- a/utils/dataloader.py
++++ b/utils/dataloader.py
+@@ -1718,7 +1718,7 @@ def define_oneday_dataloader(args):
+             else:
+                 scaler_dict[dataset_name] = None
+             datasets_train = TrafficDataset(dataset_name, data_train, args.batch_size, scale, task, input_window=args.input_window, output_window=args.output_window, eval_only=False, training=True)
+-            datasets_val = TrafficDataset(dataset_name, data_val, args.batch_size scale, task, input_window=args.input_window, output_window=args.output_window, eval_only=True)
++            datasets_val = TrafficDataset(dataset_name, data_val, args.batch_size, scale, task, input_window=args.input_window, output_window=args.output_window, eval_only=True)
+             dataloder_trn_list.append(datasets_train)
+             dataloder_val_list.append(datasets_val)
+         adj_mx_dict[dataset_name] = torch.FloatTensor(copy.deepcopy(adj_mx))
