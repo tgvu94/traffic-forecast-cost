@@ -147,6 +147,6 @@ schema.write_run(
     run_path, method="flexst", dataset=cli.dataset, seed=None if cli.mode == "eval" else cli.seed, steps=steps,
     peak_gpu_mb=torch.cuda.max_memory_allocated() / 2 ** 20 if torch.cuda.is_available() else 0.0,
     weights=state["weights"], trained_weights=state["trained_weights"], source=f"flexst {commit}",
-    data_sha1=ds.fingerprint(), train_days=state.get("train_days", 0.0), pretraining=pretrain, mode=cli.mode,
+    data_sha1=ds.fingerprint(), train_days=0.0 if cli.mode == "eval" else state["train_days"], pretraining=pretrain, mode=cli.mode,
 )
 print("exported:", run_path)
