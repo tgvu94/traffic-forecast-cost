@@ -4,8 +4,8 @@
 set -eu
 . "$TFC_VENV_BASICTS/bin/activate"
 for dataset in "$@"; do
-  # The released batch size of 64 needs more than 40 GB of GPU memory at 716 sensors.
-  batch=""; [ "$dataset" = sd ] && batch="--batch-size 32"
+  # The released batch size of 64 does not fit in 40 GB of GPU memory at 524 sensors or more.
+  batch=""; case "$dataset" in sd|chengdu) batch="--batch-size 32" ;; esac
   if [ -n "${EPOCHS:-}" ]; then
     python methods/autostf/run.py --dataset "$dataset" --phase search $batch --epochs "$EPOCHS"
     python methods/autostf/run.py --dataset "$dataset" --phase train $batch --seed 0 --epochs "$EPOCHS"
