@@ -1,0 +1,15 @@
+third_party/
+env.local.sh
+__pycache__/
+*.pyc
+*.pt
+*.pth
+*.ckpt
+*.npz
+*.npy
+*.h5
+*.dat
+*.pkl
+*.log
+wandb/
+.DS_Store

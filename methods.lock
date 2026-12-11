@@ -1,0 +1,6 @@
+# name | url | commit | license
+basicts | https://github.com/GestaltCogTeam/BasicTS | 9a10e45 | Apache-2.0
+autoctspp | https://github.com/decisionintelligence/AutoCTS_plusplus | 1dd7db4 | see the upstream repository
+autostf | https://github.com/usail-hkust/AutoSTF | 5aa5fdb | no license file; the README states MIT
+flexst | https://github.com/liuzhouyang/FlexST | 1d682c0 | see the upstream repository
+chronos | https://github.com/amazon-science/chronos-forecasting | pip chronos-forecasting==2.3.2 | Apache-2.0

@@ -1,0 +1,5 @@
+# Copy to env.local.sh (ignored by git) and set the paths of your machine.
+export TFC_DATA=/path/to/datasets
+export TFC_OUT=/path/to/outputs
+export TFC_WORK=/path/to/temporary/files
+export TFC_SBATCH_FLAGS="--gpus=1 --cpus-per-task=8 --mem=32G"

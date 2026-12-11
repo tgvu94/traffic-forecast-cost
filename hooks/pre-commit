@@ -1,0 +1,11 @@
+#!/bin/sh
+limit=1048576
+status=0
+for f in $(git diff --cached --name-only --diff-filter=AM); do
+  size=$(git cat-file -s ":$f" 2>/dev/null || echo 0)
+  if [ "$size" -gt "$limit" ]; then
+    echo "refused: $f is $size bytes (limit $limit)" >&2
+    status=1
+  fi
+done
+exit $status

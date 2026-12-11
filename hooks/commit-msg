@@ -1,0 +1,10 @@
+#!/bin/sh
+lines=$(grep -c -v '^#' "$1")
+if [ "$lines" -ne 1 ]; then
+  echo "refused: the commit message must have one line" >&2
+  exit 1
+fi
+if grep -q -i -E 'co-authored-by|generated with' "$1"; then
+  echo "refused: no attribution trailer" >&2
+  exit 1
+fi
