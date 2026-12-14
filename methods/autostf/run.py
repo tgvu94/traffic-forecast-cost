@@ -25,6 +25,7 @@ parser.add_argument("--seed", type=int, default=0)
 parser.add_argument("--epochs", type=int)
 parser.add_argument("--device", default="cuda:0")
 parser.add_argument("--batch-size", type=int, help="default: the batch size of the released settings file")
+parser.add_argument("--new-schedule", action="store_true", help="the training starts with a new optimizer and a new learning-rate schedule")
 cli = parser.parse_args()
 
 sys.path.insert(0, str(ROOT))
@@ -32,6 +33,8 @@ from core import data, schema  # noqa: E402
 
 budget = "full" if cli.epochs is None else f"e{cli.epochs}"
 tag = f"s{cli.seed}" if cli.epochs is None else f"s{cli.seed}_e{cli.epochs}"
+if cli.new_schedule:
+    tag += "_newlr"
 run_path = schema.run_dir(cli.dataset, "autostf", tag)
 work = Path(os.environ["TFC_WORK"]) / "autostf" / cli.dataset / budget
 search_record = work / "search.json"
@@ -127,6 +130,22 @@ def init(self, model, *args, **kwargs):
 
 Trainer.__init__ = init
 
+released_load = Trainer.load
+
+
+# The release continues the decayed learning-rate schedule of the search, which leaves a rate near zero for the training.
+def load(self, model_path):
+    epoch = released_load(self, model_path)
+    if cli.new_schedule and "best_search_model" in str(model_path):
+        rates = self.settings.trainer
+        self.weight_optimizer = torch.optim.Adam(self.model.weight_parameters(), lr=rates.weight_lr, weight_decay=rates.weight_decay)
+        self.weight_scheduler = torch.optim.lr_scheduler.MultiStepLR(
+            self.weight_optimizer, milestones=rates.weight_lr_decay_milestones, gamma=rates.weight_lr_decay_ratio)
+    return epoch
+
+
+Trainer.load = load
+
 attempt = work / f"{cli.phase}_{tag}_{os.environ.get('SLURM_JOB_ID', os.getpid())}.seconds"
 begin = time.perf_counter()
 
@@ -166,6 +185,6 @@ schema.write_run(
     steps=[{"name": "search", "seconds": search["seconds"]}, {"name": "training", "seconds": seconds - state["test_seconds"]},
            {"name": "inference", "seconds": state["test_seconds"]}],
     peak_gpu_mb=max(peak, search["peak_gpu_mb"]), weights=state["weights"], source=f"autostf {commit}",
-    batch_size=settings["data"]["batch_size"], data_sha1=ds.fingerprint(), train_days=data.train_rows(len(values)).stop * ds.step_minutes / 1440,
+    batch_size=settings["data"]["batch_size"], training_schedule="new" if cli.new_schedule else "search", data_sha1=ds.fingerprint(), train_days=data.train_rows(len(values)).stop * ds.step_minutes / 1440,
 )
 print("exported:", run_path)
