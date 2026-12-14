@@ -4,12 +4,22 @@ import json
 import os
 import re
 import statistics
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from core import data  # noqa: E402
+
 OUT = Path(os.environ["TFC_OUT"])
 SELECTION_STEPS = {"training", "validation", "fit"}
 SEARCH_STEPS = {"search", "task_feature", "ranking"}
+
+
+def test_windows(dataset, cache={}):
+    if dataset not in cache:
+        cache[dataset] = len(data.split_windows(len(data.Dataset(dataset).values()))["test"])
+    return cache[dataset]
 
 
 def read_runs():
@@ -25,6 +35,9 @@ def read_runs():
         for step in run["steps"]:
             seconds[step["name"]] = seconds.get(step["name"], 0.0) + step["seconds"]
         arch = re.match(r"a(\d)_", tag)
+        test = sum(v for k, v in seconds.items() if k in {"test", "inference"})
+        # The AutoCTS++ release tests after every epoch, so its test seconds hold one pass per epoch.
+        test_pass = test / run["epochs"] if arch else test
         runs.append({
             "dataset": dataset, "method": method + "".join(f"_{mark}" for mark in ("newlr", "nofit") if tag.endswith(mark)), "tag": tag,
             "arch": arch.group(1) if arch else "", "seed": run["seed"],
@@ -33,7 +46,7 @@ def read_runs():
             "valid_mae": run.get("valid_mae", ""),
             "search_seconds": sum(v for k, v in seconds.items() if k in SEARCH_STEPS),
             "train_seconds": sum(v for k, v in seconds.items() if k in SELECTION_STEPS),
-            "test_seconds": sum(v for k, v in seconds.items() if k in {"test", "inference"}),
+            "test_seconds": test, "test_pass_seconds": test_pass, "ms_per_forecast": 1000 * test_pass / test_windows(dataset),
             "peak_gpu_mb": run["peak_gpu_mb"], "weights": run["weights"], "train_days": run["train_days"],
             "batch_size": run.get("batch_size", ""), "source": run["source"],
         })
@@ -62,6 +75,8 @@ def summarize(runs):
             "search_seconds": reported[0]["search_seconds"], "other_candidates_seconds": searched, "one_training_seconds": one_training,
             "one_model_seconds": reported[0]["search_seconds"] + searched + one_training,
             "test_seconds": statistics.mean(r["test_seconds"] for r in reported),
+            "test_pass_seconds": statistics.mean(r["test_pass_seconds"] for r in reported),
+            "ms_per_forecast": statistics.mean(r["ms_per_forecast"] for r in reported),
             "peak_gpu_mb": max(r["peak_gpu_mb"] for r in group), "weights": reported[0]["weights"], "train_days": reported[0]["train_days"],
         })
     return rows
