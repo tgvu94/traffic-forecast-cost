@@ -8,6 +8,7 @@ import numpy as np
 IN_STEPS = 12
 OUT_STEPS = 12
 SPLIT = (0.6, 0.2)
+BUDGET_FIT_SHARE = 0.8
 
 
 def data_root():
@@ -68,6 +69,16 @@ def train_rows(num_steps, days=None, step_minutes=None):
     if days is not None:
         last = min(last, round(days * 24 * 60 / step_minutes))
     return slice(0, last)
+
+
+def budget_windows(num_steps, days, step_minutes):
+    """Windows inside the first days of the training part. Every target of the stop part comes after the rows of the fit part."""
+    rows = train_rows(num_steps, days, step_minutes).stop
+    fit_rows = int(rows * BUDGET_FIT_SHARE)
+    return {
+        "train": np.arange(IN_STEPS, fit_rows - OUT_STEPS + 1),
+        "valid": np.arange(fit_rows, rows - OUT_STEPS + 1),
+    }
 
 
 def targets(values, starts):

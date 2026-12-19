@@ -35,12 +35,13 @@ def read_runs():
         for step in run["steps"]:
             seconds[step["name"]] = seconds.get(step["name"], 0.0) + step["seconds"]
         arch = re.match(r"a(\d)_", tag)
+        budget = re.match(r"days(\d+)_", tag)
         test = sum(v for k, v in seconds.items() if k in {"test", "inference"})
         # The AutoCTS++ release tests after every epoch, so its test seconds hold one pass per epoch.
         test_pass = test / run["epochs"] if arch else test
         runs.append({
             "dataset": dataset, "method": method + "".join(f"_{mark}" for mark in ("newlr", "nofit") if tag.endswith(mark)), "tag": tag,
-            "arch": arch.group(1) if arch else "", "seed": run["seed"],
+            "budget_days": budget.group(1) if budget else "", "arch": arch.group(1) if arch else "", "seed": run["seed"],
             "mae": score["all"]["mae"], "rmse": score["all"]["rmse"], "mape": score["all"]["mape"],
             "mae_step3": score["step3"]["mae"], "mae_step6": score["step6"]["mae"], "mae_step12": score["step12"]["mae"],
             "valid_mae": run.get("valid_mae", ""),
@@ -55,8 +56,8 @@ def read_runs():
 
 def summarize(runs):
     rows = []
-    for key in sorted({(r["dataset"], r["method"]) for r in runs}):
-        group = [r for r in runs if (r["dataset"], r["method"]) == key]
+    for key in sorted({(r["dataset"], r["method"], r["budget_days"]) for r in runs}, key=lambda k: (k[0], k[1], int(k[2] or 0))):
+        group = [r for r in runs if (r["dataset"], r["method"], r["budget_days"]) == key]
         first_seed = [r for r in group if r["seed"] == 0]
         reported, searched = group, 0.0
         if group[0]["arch"]:
@@ -66,7 +67,7 @@ def summarize(runs):
         maes = [r["mae"] for r in reported]
         one_training = statistics.mean(r["train_seconds"] for r in reported)
         rows.append({
-            "dataset": key[0], "method": key[1], "runs": len(reported), "candidates": len(first_seed) if group[0]["arch"] else "",
+            "dataset": key[0], "method": key[1], "budget_days": key[2], "runs": len(reported), "candidates": len(first_seed) if group[0]["arch"] else "",
             "mae_mean": statistics.mean(maes), "mae_std": statistics.stdev(maes) if len(maes) > 1 else "",
             "rmse_mean": statistics.mean(r["rmse"] for r in reported), "mape_mean": statistics.mean(r["mape"] for r in reported),
             "mae_step12_mean": statistics.mean(r["mae_step12"] for r in reported),

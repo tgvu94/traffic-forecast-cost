@@ -23,7 +23,6 @@ ROOT = Path(__file__).resolve().parents[2]
 FLEXST = ROOT / "third_party" / "flexst"
 # The release keys its task type and its cached matrices by these names.
 RELEASE_NAME = {"pems08": ("PEMS08", 0), "sd": ("sd", 0), "chengdu": ("CD_DIDI", 5)}
-FIT_SHARE = 0.8
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--dataset", choices=RELEASE_NAME, required=True)
@@ -79,7 +78,7 @@ def fit_loaders(args):
     random.seed(cli.seed)
     array, adjacency, scale, task_id = load_dataset(name, args)
     budget = data.train_rows(len(array), cli.days, ds.step_minutes).stop
-    fit = int(budget * FIT_SHARE)
+    fit = int(budget * data.BUDGET_FIT_SHARE)
     scaler = None if args.real_value else dl.normalize_dataset(array[:fit], 1)[0]
     state["scaler"] = scaler
     state["train_days"] = budget * ds.step_minutes / 1440

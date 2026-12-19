@@ -26,6 +26,16 @@ def test_split_counts():
     assert parts["test"][-1] + data.OUT_STEPS == 35040
 
 
+def test_budget_windows_stay_in_the_budget():
+    from core import data
+    parts = data.budget_windows(35040, 1, 15)
+    assert parts["train"][0] == data.IN_STEPS
+    assert parts["train"][-1] + data.OUT_STEPS == parts["valid"][0] == 76
+    assert parts["valid"][-1] + data.OUT_STEPS == 96
+    full = data.split_windows(35040)["train"]
+    assert data.budget_windows(35040, 10000, 15)["valid"][-1] == full[-1]
+
+
 def test_score_of_shifted_truth():
     with tempfile.TemporaryDirectory() as tmp:
         os.environ["TFC_DATA"] = tmp + "/data"

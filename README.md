@@ -12,6 +12,7 @@ Each method runs with the code that its authors released. This repository holds 
 - **Hyperparameters.** The values of each release. No tuning.
 - **Score.** Each method writes its test forecast to a file. One script (`core/score.py`) gives the masked MAE, RMSE and MAPE of every method. A target that is equal to the null value of the dataset is not scored. The RMSE is the root of the mean squared error over all scored targets.
 - **Seeds.** 0, 1 and 2 for every training.
+- **Data budget.** A run with a budget of k days reads the first k days of the training part and no other row before the test. The first 80 % of these rows are the fit part; the windows with a target after the fit part are the stop part. A hand design keeps the schedule of its release in gradient steps: one epoch has the batches of an epoch on the full training part, drawn from the windows of the fit part. The training stops when the MAE on the stop part does not improve for 20 epochs. The test windows are those of every other run. `core/budget.py` gives the error against the days of data.
 - **Cost.** Three lines per method and dataset: the compute at the city (seconds of each step, peak GPU memory), the compute before the city (pre-training), and the days of data at the city.
 
 ## Methods

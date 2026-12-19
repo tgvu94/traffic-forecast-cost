@@ -14,6 +14,7 @@ from methods.basicts.prepare import BASICTS, basicts_name
 ROOT = Path(__file__).resolve().parents[2]
 MODELS = {"stid": "STID", "gwnet": "GWNet", "staeformer": "STAEformer"}
 STEPS_PER_DAY_KEYS = ('"time_of_day_size"', '"steps_per_day"')
+BUDGET_PATIENCE = 20
 
 
 def base_config(model, dataset):
@@ -28,7 +29,7 @@ def replace_once(text, pattern, new):
     return text
 
 
-def write_config(model, dataset, seed, epochs, work):
+def write_config(model, dataset, seed, epochs, work, days, tag):
     ds = data.Dataset(dataset)
     text = base_config(model, dataset).read_text()
     text = replace_once(text, r"DATA_NAME = '[^']+'", f"DATA_NAME = '{basicts_name(dataset)}'")
@@ -50,14 +51,22 @@ CFG.TEST.INTERVAL = NUM_EPOCHS + 1
 CFG.EVAL.SAVE_RESULTS = True
 CFG.TFC_COST_COPY = {str(work / "cost.json")!r}
 """
+    if days is not None:
+        steps = len(ds.values())
+        fit_rows = int(data.budget_windows(steps, days, ds.step_minutes)["train"][-1]) + data.OUT_STEPS
+        text += f"""
+CFG.DATASET.PARAM.budget_days = {days}
+CFG.SCALER.PARAM.train_ratio = {(fit_rows + 0.5) / steps!r}
+CFG.TRAIN.EARLY_STOPPING_PATIENCE = {BUDGET_PATIENCE}
+"""
     if os.environ.get("TFC_CPU"):
         text += "CFG.GPU_NUM = 0\n"
-    name = f"tfc_{dataset}_s{seed}"
+    name = f"tfc_{dataset}_{tag}"
     (BASICTS / "baselines" / MODELS[model] / f"{name}.py").write_text(text)
     return f"baselines/{MODELS[model]}/{name}.py"
 
 
-def export(model, dataset, seed, work, run_path):
+def export(model, dataset, seed, work, run_path, days):
     cost = json.loads((work / "cost.json").read_text())
     ds = data.Dataset(dataset)
     values = ds.values()
@@ -71,12 +80,13 @@ def export(model, dataset, seed, work, run_path):
     ]
     commit = subprocess.run(["git", "-C", str(BASICTS), "rev-parse", "--short", "HEAD"],
                             capture_output=True, text=True, check=True).stdout.strip()
-    rows = data.train_rows(len(values))
+    rows = data.train_rows(len(values), days, ds.step_minutes)
+    budget = {} if days is None else {"budget_days": days, "stop_patience": BUDGET_PATIENCE}
     schema.write_run(
         run_path, method=model, dataset=dataset, seed=seed, steps=steps, epochs=len(cost["epochs"]),
         peak_gpu_mb=cost["peak_gpu_mb"], weights=cost["weights"], source=f"basicts {commit}",
         base_config=base_config(model, dataset).name, data_sha1=ds.fingerprint(),
-        train_days=rows.stop * ds.step_minutes / 1440,
+        train_days=rows.stop * ds.step_minutes / 1440, **budget,
     )
     os.remove(cost["forecast"])
 
@@ -87,21 +97,23 @@ def main():
     parser.add_argument("--dataset", required=True)
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--epochs", type=int, default=None)
+    parser.add_argument("--days", type=int, default=None)
     args = parser.parse_args()
 
-    tag = f"s{args.seed}" if args.epochs is None else f"s{args.seed}_e{args.epochs}"
+    tag = "" if args.days is None else f"days{args.days}_"
+    tag += f"s{args.seed}" if args.epochs is None else f"s{args.seed}_e{args.epochs}"
     run_path = schema.run_dir(args.dataset, args.model, tag)
     if (run_path / "run.json").exists():
         print("done before:", run_path)
         return
     work = Path(os.environ["TFC_WORK"]) / "basicts" / "runs" / args.dataset / args.model / tag
     work.mkdir(parents=True, exist_ok=True)
-    config = write_config(args.model, args.dataset, args.seed, args.epochs, work)
+    config = write_config(args.model, args.dataset, args.seed, args.epochs, work, args.days, tag)
     env = dict(os.environ, PYTHONPATH=f"{ROOT}:{BASICTS}")
     launch = "import basicts, sys; basicts.launch_training(sys.argv[1], sys.argv[2])"
     gpus = "" if os.environ.get("TFC_CPU") else "0"
     subprocess.run([sys.executable, "-c", launch, config, gpus], cwd=BASICTS, env=env, check=True)
-    export(args.model, args.dataset, args.seed, work, run_path)
+    export(args.model, args.dataset, args.seed, work, run_path, args.days)
     print("exported:", run_path)
 
 
