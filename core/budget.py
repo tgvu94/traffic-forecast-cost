@@ -10,7 +10,8 @@ sys.path.insert(0, str(ROOT))
 from core import data  # noqa: E402
 
 PROBE_DAYS = 7
-TRAINED = ("stid", "gwnet")
+TRAINED = ("stid", "gwnet", "stid_finestop")
+FINE = "_finestop"
 FROZEN = "chronos2"
 LINE = 0.05
 
@@ -93,7 +94,7 @@ def main():
         of_dataset = [r for r in summary if r["dataset"] == dataset]
         for method in sorted({r["method"] for r in of_dataset if r["budget_days"]}):
             budgets = sorted(((float(r["budget_days"]), r) for r in of_dataset if r["method"] == method and r["budget_days"]), key=lambda p: p[0])
-            full = next((r for r in of_dataset if r["method"] == method and not r["budget_days"]), None)
+            full = next((r for r in of_dataset if r["method"] == method.removesuffix(FINE) and not r["budget_days"]), None)
             points = budgets + ([(full_days(dataset), full)] if full else [])
             for days, r in points:
                 mae = float(r["mae_mean"])

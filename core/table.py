@@ -40,7 +40,7 @@ def read_runs():
         # The AutoCTS++ release tests after every epoch, so its test seconds hold one pass per epoch.
         test_pass = test / run["epochs"] if arch else test
         runs.append({
-            "dataset": dataset, "method": method + "".join(f"_{mark}" for mark in ("newlr", "nofit") if tag.endswith(mark)), "tag": tag,
+            "dataset": dataset, "method": method + "".join(f"_{mark}" for mark in ("newlr", "nofit", "finestop") if tag.endswith(mark)), "tag": tag,
             "budget_days": budget.group(1) if budget else "", "arch": arch.group(1) if arch else "", "seed": run["seed"],
             "mae": score["all"]["mae"], "rmse": score["all"]["rmse"], "mape": score["all"]["mape"],
             "mae_step3": score["step3"]["mae"], "mae_step6": score["step6"]["mae"], "mae_step12": score["step12"]["mae"],

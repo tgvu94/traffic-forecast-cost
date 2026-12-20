@@ -29,7 +29,7 @@ def replace_once(text, pattern, new):
     return text
 
 
-def write_config(model, dataset, seed, epochs, work, days, tag):
+def write_config(model, dataset, seed, epochs, work, days, tag, checks):
     ds = data.Dataset(dataset)
     text = base_config(model, dataset).read_text()
     text = replace_once(text, r"DATA_NAME = '[^']+'", f"DATA_NAME = '{basicts_name(dataset)}'")
@@ -51,13 +51,18 @@ CFG.TEST.INTERVAL = NUM_EPOCHS + 1
 CFG.EVAL.SAVE_RESULTS = True
 CFG.TFC_COST_COPY = {str(work / "cost.json")!r}
 """
+    if checks > 1:
+        text = replace_once(text, r"NUM_EPOCHS = (\d+)", lambda m: f"NUM_EPOCHS = {int(m.group(1)) * checks}")
+        scaled = lambda m: str([int(v) * checks for v in m.group(1).split(",")])
+        text = replace_once(text, r"(?<=\"milestones\": )\[([^\]]+)\]", scaled)
     if days is not None:
         steps = len(ds.values())
         fit_rows = int(data.budget_windows(steps, days, ds.step_minutes)["train"][-1]) + data.OUT_STEPS
         text += f"""
 CFG.DATASET.PARAM.budget_days = {days}
+CFG.DATASET.PARAM.budget_checks = {checks}
 CFG.SCALER.PARAM.train_ratio = {(fit_rows + 0.5) / steps!r}
-CFG.TRAIN.EARLY_STOPPING_PATIENCE = {BUDGET_PATIENCE}
+CFG.TRAIN.EARLY_STOPPING_PATIENCE = {BUDGET_PATIENCE * checks}
 """
     if os.environ.get("TFC_CPU"):
         text += "CFG.GPU_NUM = 0\n"
@@ -66,7 +71,16 @@ CFG.TRAIN.EARLY_STOPPING_PATIENCE = {BUDGET_PATIENCE}
     return f"baselines/{MODELS[model]}/{name}.py"
 
 
-def export(model, dataset, seed, work, run_path, days):
+def stop_checks(dataset, days, most):
+    if days is None or most <= 1:
+        return 1
+    ds = data.Dataset(dataset)
+    steps = len(ds.values())
+    passes = len(data.split_windows(steps)["train"]) // len(data.budget_windows(steps, days, ds.step_minutes)["train"])
+    return max(1, min(most, passes))
+
+
+def export(model, dataset, seed, work, run_path, days, checks):
     cost = json.loads((work / "cost.json").read_text())
     ds = data.Dataset(dataset)
     values = ds.values()
@@ -81,7 +95,7 @@ def export(model, dataset, seed, work, run_path, days):
     commit = subprocess.run(["git", "-C", str(BASICTS), "rev-parse", "--short", "HEAD"],
                             capture_output=True, text=True, check=True).stdout.strip()
     rows = data.train_rows(len(values), days, ds.step_minutes)
-    budget = {} if days is None else {"budget_days": days, "stop_patience": BUDGET_PATIENCE}
+    budget = {} if days is None else {"budget_days": days, "stop_patience": BUDGET_PATIENCE * checks, "stop_checks": checks}
     schema.write_run(
         run_path, method=model, dataset=dataset, seed=seed, steps=steps, epochs=len(cost["epochs"]),
         peak_gpu_mb=cost["peak_gpu_mb"], weights=cost["weights"], source=f"basicts {commit}",
@@ -98,22 +112,24 @@ def main():
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--epochs", type=int, default=None)
     parser.add_argument("--days", type=int, default=None)
+    parser.add_argument("--checks", type=int, default=1, help="most checks of the stop part in the gradient steps of one full epoch")
     args = parser.parse_args()
 
     tag = "" if args.days is None else f"days{args.days}_"
-    tag += f"s{args.seed}" if args.epochs is None else f"s{args.seed}_e{args.epochs}"
+    tag += f"s{args.seed}" + ("_finestop" if args.checks > 1 else "") + ("" if args.epochs is None else f"_e{args.epochs}")
     run_path = schema.run_dir(args.dataset, args.model, tag)
     if (run_path / "run.json").exists():
         print("done before:", run_path)
         return
     work = Path(os.environ["TFC_WORK"]) / "basicts" / "runs" / args.dataset / args.model / tag
     work.mkdir(parents=True, exist_ok=True)
-    config = write_config(args.model, args.dataset, args.seed, args.epochs, work, args.days, tag)
+    checks = stop_checks(args.dataset, args.days, args.checks)
+    config = write_config(args.model, args.dataset, args.seed, args.epochs, work, args.days, tag, checks)
     env = dict(os.environ, PYTHONPATH=f"{ROOT}:{BASICTS}")
     launch = "import basicts, sys; basicts.launch_training(sys.argv[1], sys.argv[2])"
     gpus = "" if os.environ.get("TFC_CPU") else "0"
     subprocess.run([sys.executable, "-c", launch, config, gpus], cwd=BASICTS, env=env, check=True)
-    export(args.model, args.dataset, args.seed, work, run_path, args.days)
+    export(args.model, args.dataset, args.seed, work, run_path, args.days, checks)
     print("exported:", run_path)
 
 
