@@ -105,7 +105,10 @@ def main():
                     "training_seconds": r["one_training_seconds"],
                 })
             if method in TRAINED and full:
-                probe_rows += probe(dataset, method, runs, points, frozen)
+                # The runs with the mark stop at the probe days; the larger budgets are those of the base method.
+                base = [(float(r["budget_days"]), r) for r in of_dataset
+                        if method.endswith(FINE) and r["method"] == method.removesuffix(FINE) and r["budget_days"] and float(r["budget_days"]) > PROBE_DAYS]
+                probe_rows += probe(dataset, method, runs, sorted(points + base, key=lambda point: point[0]), frozen)
     write("budget.csv", curve_rows)
     write("budget_probe.csv", probe_rows)
     print(len(curve_rows), "curve rows,", len(probe_rows), "probe rows")
