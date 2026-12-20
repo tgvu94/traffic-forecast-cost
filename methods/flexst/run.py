@@ -82,7 +82,9 @@ def fit_loaders(args):
     scaler = None if args.real_value else dl.normalize_dataset(array[:fit], 1)[0]
     state["scaler"] = scaler
     state["train_days"] = budget * ds.step_minutes / 1440
-    train = dl.TrafficDataset(name, scaled(array[:fit], scaler), args.batch_size, scale, task_id, input_window=data.IN_STEPS,
+    # The release drops a part batch, so a fit part below one batch gets one batch of all its windows.
+    state["fit_batch"] = min(args.batch_size, fit - data.IN_STEPS - data.OUT_STEPS + 1)
+    train = dl.TrafficDataset(name, scaled(array[:fit], scaler), state["fit_batch"], scale, task_id, input_window=data.IN_STEPS,
                               output_window=data.OUT_STEPS, eval_only=False, training=True)
     stop = dl.TrafficDataset(name, scaled(array[fit - data.IN_STEPS:budget], scaler), args.batch_size, scale, task_id,
                              input_window=data.IN_STEPS, output_window=data.OUT_STEPS, eval_only=True)
@@ -147,5 +149,6 @@ schema.write_run(
     peak_gpu_mb=torch.cuda.max_memory_allocated() / 2 ** 20 if torch.cuda.is_available() else 0.0,
     weights=state["weights"], trained_weights=state["trained_weights"], source=f"flexst {commit}",
     data_sha1=ds.fingerprint(), train_days=0.0 if cli.mode == "eval" else state["train_days"], pretraining=pretrain, mode=cli.mode,
+    fit_batch=state.get("fit_batch"),
 )
 print("exported:", run_path)
