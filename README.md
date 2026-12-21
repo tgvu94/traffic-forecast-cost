@@ -35,8 +35,10 @@ Each method runs with the code that its authors released. This repository holds 
 | `pems08` | 170 | 5 min | 0 |
 | `sd` (LargeST, year 2019) | 716 | 15 min | 0 |
 | `chengdu` | 524 | 10 min | 0 |
+| `madrid_m30` (GO-MO, year 2024, sensors of the ring road) | 287 | 15 min | 0 |
+| `madrid_urban` (GO-MO, year 2024, street sensors of four districts) | 662 | 15 min | 0 |
 
-The data are not in this repository. A dataset is a folder with `values.npy` (time by sensor), `adj.npy` (sensor by sensor) and `meta.json`.
+The data are not in this repository. A dataset is a folder with `values.npy` (time by sensor), `adj.npy` (sensor by sensor) and `meta.json`. `data/make_dataset.py` makes one from a file of values and a file of the graph. `data/madrid.py` makes the two Madrid sets from the files of the GO-MO release (https://doi.org/10.57967/hf/7201): the sensors with a value at every step of the year, in vehicles per step, with the graph of route distances.
 
 ## Layout
 

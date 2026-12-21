@@ -33,6 +33,25 @@ def load_adjacency(path):
     return np.asarray(adj, dtype=np.float32)
 
 
+def write_dataset(name, values, adj, step_minutes, start, null_value=0.0, **extra):
+    if adj.shape != (values.shape[1], values.shape[1]):
+        raise ValueError(f"adjacency {adj.shape} does not fit {values.shape[1]} sensors")
+    if np.isnan(values).any():
+        raise ValueError("the values hold NaN; set them to the null value first")
+
+    out = data.data_root() / name
+    out.mkdir(parents=True, exist_ok=True)
+    np.save(out / "values.npy", values)
+    np.save(out / "adj.npy", adj)
+    meta = {"step_minutes": step_minutes, "null_value": null_value, "start": start,
+            "steps": int(values.shape[0]), "sensors": int(values.shape[1]),
+            "null_share": float(np.isclose(values, null_value).mean()), **extra}
+    (out / "meta.json").write_text(json.dumps(meta, indent=1))
+    ds = data.Dataset(name)
+    (out / "sha1.json").write_text(json.dumps(ds.fingerprint(), indent=1))
+    print(name, {k: v for k, v in meta.items() if k != "sensor_ids"}, ds.fingerprint())
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--name", required=True)
@@ -44,24 +63,8 @@ def main():
     parser.add_argument("--null-value", type=float, default=0.0)
     args = parser.parse_args()
 
-    values = load_values(args.values, args.shape)
-    adj = load_adjacency(args.adj)
-    if adj.shape != (values.shape[1], values.shape[1]):
-        raise ValueError(f"adjacency {adj.shape} does not fit {values.shape[1]} sensors")
-    if np.isnan(values).any():
-        raise ValueError("the values hold NaN; set them to the null value first")
-
-    out = data.data_root() / args.name
-    out.mkdir(parents=True, exist_ok=True)
-    np.save(out / "values.npy", values)
-    np.save(out / "adj.npy", adj)
-    meta = {"step_minutes": args.step_minutes, "null_value": args.null_value, "start": args.start,
-            "steps": int(values.shape[0]), "sensors": int(values.shape[1]),
-            "null_share": float(np.isclose(values, args.null_value).mean())}
-    (out / "meta.json").write_text(json.dumps(meta, indent=1))
-    ds = data.Dataset(args.name)
-    (out / "sha1.json").write_text(json.dumps(ds.fingerprint(), indent=1))
-    print(args.name, meta, ds.fingerprint())
+    write_dataset(args.name, load_values(args.values, args.shape), load_adjacency(args.adj),
+                  args.step_minutes, args.start, args.null_value)
 
 
 if __name__ == "__main__":
