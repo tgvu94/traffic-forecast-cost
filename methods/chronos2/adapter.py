@@ -12,9 +12,15 @@ MODEL = "amazon/chronos-2"
 CONTEXT_DAYS = 7
 
 
+def run_tag(context_days, limit_windows):
+    tag = "zeroshot" if context_days == CONTEXT_DAYS else f"zeroshot_context{context_days}d"
+    return tag if not limit_windows else f"{tag}_first{limit_windows}"
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--dataset", required=True)
+    parser.add_argument("--context-days", type=int, default=CONTEXT_DAYS)
     parser.add_argument("--windows-per-forward", type=int, default=2)
     parser.add_argument("--limit-windows", type=int, default=None)
     args = parser.parse_args()
@@ -25,12 +31,12 @@ def main():
     series = np.array(ds.values(), dtype=np.float32)
     series[np.isclose(series, ds.null_value)] = np.nan
     sensors = series.shape[1]
-    context = CONTEXT_DAYS * 1440 // ds.step_minutes
+    context = args.context_days * 1440 // ds.step_minutes
     starts = data.split_windows(len(series))["test"]
     if args.limit_windows:
         starts = starts[:args.limit_windows]
 
-    tag = "zeroshot" if not args.limit_windows else f"zeroshot_first{args.limit_windows}"
+    tag = run_tag(args.context_days, args.limit_windows)
     run_path = schema.run_dir(args.dataset, "chronos2", tag)
     if (run_path / "run.json").exists():
         print("done before:", run_path)
