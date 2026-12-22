@@ -43,7 +43,7 @@ The data are not in this repository. A dataset is a folder with `values.npy` (ti
 ## Layout
 
 ```
-core/         shared code: data and split, output files, score, timers
+core/         shared code: data and split, output files, score, timers, tables, figures
 methods/      one folder per method: adapter, configs, patches, requirements
 methods.lock  the releases and their commits
 third_party/  the releases (not in git; made by setup_third_party.sh)
@@ -60,6 +60,10 @@ An adapter has three commands: `prepare` (the shared files to the format of the 
 - `run.json`: the method, the dataset, the seed, the seconds of each step, the peak GPU memory, the count of weights, the commit of the release, the sha1 of the data files and the days of data.
 - `score.json`: written by `python -m core.score <run folder>`.
 
+## Figures
+
+`python -m core.figures --results results --out <folder>` draws two figures from `results/summary.csv` and `results/budget.csv`: the error against the cost, and the error against the days of data. The hours of a pre-training that no release gives are estimates; `core/figures.py` holds their central value and their range.
+
 ## Setup
 
 ```
@@ -70,3 +74,7 @@ python -m pytest tests
 ```
 
 Outputs go to `$TFC_OUT`, outside the clone. Git refuses a file above 1 MB.
+
+## License
+
+The files of this repository have the MIT license (`LICENSE`). Each release in `third_party/` keeps its own license; `methods.lock` names it.
